@@ -10,6 +10,7 @@ O pipeline é o nativo do LangChain e é igual para todos os embedders:
 Uso:
     python runner.py --framework langchain_multi --embedder e5
     python runner.py --framework langchain_multi --embedder qwen
+    python runner.py --framework langchain_multi --embedder serafim
 
 Compatibilidade: com e5 e qwen, a collection, o nome da condição e o
 fingerprint são IGUAIS aos dos ficheiros originais, por isso os índices

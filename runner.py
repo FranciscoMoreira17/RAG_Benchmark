@@ -9,7 +9,7 @@ Uso:
     python runner.py --framework overlap_multi --embedder e5 --variante denso/esparso/hibrido
     python runner.py --framework estrutural_multi --embedder qwen --variante enriquecido/enriquecido_grafo
     python runner.py --framework langchain_multi --so-retrieval (Apenas realizar retrieval)
-    python runner.py --framework todas   (cada *_multi corre com todos os embedders)
+    python runner.py --framework todas   (cada *_multi corre com os embedders em_todas: e5, qwen)
     python runner.py --framework langchain_multi --repeticoes 3
 """
 
@@ -367,8 +367,9 @@ def main():
     if args.framework == "todas":
         for nome in _FRAMEWORKS:
             if nome in _MULTI:
-                for emb in EMBEDDERS:
-                    corre(nome, embedder=emb)
+                for emb, spec in EMBEDDERS.items():
+                    if spec.em_todas:
+                        corre(nome, embedder=emb)
             else:
                 corre(nome)
     else:

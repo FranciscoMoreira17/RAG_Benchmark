@@ -29,6 +29,7 @@ class EmbedderSpec:
     modelo: str                     # identificador do modelo (HuggingFace)
     dim: int                        # dimensão dos vetores densos
     fabrica: Callable[[], object]   # cria o embedder (só chamada quando é usado)
+    em_todas: bool = True           # incluído em "runner.py --framework todas"
 
 
 # ── Fábricas (import tardio: o modelo só é carregado se for escolhido) ──
@@ -39,6 +40,10 @@ def _e5():
 
 def _qwen():
     return Qwen3Embedder()
+
+
+def _serafim():
+    return SerafimEmbedder()
 
 
 # ── Qwen3-Embedding ─────────────────────────────────────────
@@ -92,11 +97,62 @@ class Qwen3Embedder:
         return vec[0].tolist()
 
 
+# ── Serafim 335M IR (PORTULAN) ──────────────────────────────
+# BERT-large PT-PT afinado para recuperação; mean pooling; 1024 dim;
+# sem prefixos de query/passage.
+# Janela: o modelo foi afinado com max_seq_length = 128, mas o BERT suporta
+# 512 posições. Alargamos para 512 para ficar comparável ao E5 (512) —
+# o comportamento acima de 128 não está garantido pelos autores (referir
+# no artigo). O valor da janela entra na tag ⇒ entra no fingerprint.
+SERAFIM_MODEL = "PORTULAN/serafim-335m-portuguese-pt-sentence-encoder-ir"
+SERAFIM_DIM = 1024
+SERAFIM_MAX_SEQ = 512
+SERAFIM_TAG = f"serafim-335m-ir-{SERAFIM_MAX_SEQ}"
+SERAFIM_BATCH = 32
+
+
+class SerafimEmbedder:
+
+    def __init__(self, model_name: str = SERAFIM_MODEL, max_seq: int = SERAFIM_MAX_SEQ):
+        import torch
+        from sentence_transformers import SentenceTransformer
+
+        self._torch = torch
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+        self.model = SentenceTransformer(model_name, device=device)
+        self.model.max_seq_length = max_seq          # omissão do modelo: 128
+        self.model.tokenizer.model_max_length = max_seq
+        self.max_seq = max_seq
+        self.dim = self.model.get_sentence_embedding_dimension()
+        print(f"  [Serafim] {model_name} | dim {self.dim} | device {device} "
+              f"| max_seq {max_seq}")
+
+    def contar_tokens(self, texto: str) -> int:
+        return len(self.model.tokenizer(texto, add_special_tokens=True,
+                                        truncation=False)["input_ids"])
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        with self._torch.no_grad():
+            vecs = self.model.encode(
+                texts, batch_size=SERAFIM_BATCH, normalize_embeddings=True,
+                show_progress_bar=True, convert_to_numpy=True,
+            )
+        return vecs.tolist()
+
+    def embed_query(self, text: str) -> list[float]:
+        with self._torch.no_grad():
+            vec = self.model.encode(
+                [text], normalize_embeddings=True, convert_to_numpy=True,
+            )
+        return vec[0].tolist()
+
+
 EMBEDDERS: dict[str, EmbedderSpec] = {
     "e5": EmbedderSpec("e5", "e5", EMBEDDING_MODEL_NAME, EMBEDDING_DIM, _e5),
     "qwen": EmbedderSpec("qwen", QWEN_TAG, QWEN_MODEL, QWEN_DIM, _qwen),
-    # Terceiro modelo — exemplo:
-    # "bge": EmbedderSpec("bge", "bge-m3", "BAAI/bge-m3", 1024, _bge),
+    # Fora do "todas" até o utilizador decidir (ingestão longa nos 5 *_multi).
+    "serafim": EmbedderSpec("serafim", SERAFIM_TAG, SERAFIM_MODEL, SERAFIM_DIM,
+                            _serafim, em_todas=False),
 }
 
 

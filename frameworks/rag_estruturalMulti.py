@@ -85,13 +85,8 @@ VARIANTES = {
 
 # ── Regex de extracção (sem LLM) ─────────────────────────────
 RE_SUMARIO = re.compile(r"Sumário:\s*(.+?)(?:\n|$)", re.IGNORECASE)
-# Anúncios de procedimento: "Designação da entidade adjudicante: Município de X"
-# (por vezes "NIF e designação ...:\n506811913 - Município de X").
 RE_ENTIDADE = re.compile(r"entidade adjudicante:\s*(?:\d{9}\s*-\s*)?(.+)", re.IGNORECASE)
 
-# Restantes tipos: 1.ª organização nomeada no texto (ex.: "Câmara Municipal de
-# Sintra", "Agrupamento de Escolas de X", "Unidade Local de Saúde de Y").
-# Nome = palavra-chave + palavras com maiúscula/ligações, SEM mudar de linha.
 _ORGS = (
     r"Câmara Municipal|Município|Assembleia Municipal|Junta de Freguesia|União das Freguesias|"
     r"Freguesia|Serviços Municipalizados|Comunidade Intermunicipal|Área Metropolitana|"
@@ -107,12 +102,10 @@ _LIG = r"(?:de|da|do|das|dos|e|d')"
 RE_ORGANIZACAO = re.compile(
     rf"\b(?:{_ORGS})\b(?:,?[ \t]+(?:{_LIG}[ \t]+)?{_CAP}|[ \t]+{_LIG}[ \t]+{_CAP})*"
 )
-# Assinatura no fim: "15 de janeiro de 2026.-O Presidente da Câmara, Nome.\n319955772"
 RE_ASSINATURA = re.compile(
     r"(?:\d{4}|\d{2}/\d{2}/\d{4})[ \t]*\.?[ \t]*[-–—][ \t]*(?:O|A|Os|As)[ \t]+([^,\n]{4,150}?),"
     r"[^\n]{2,150}?\.?\s*(?:\n\s*\d{6,}\s*)?$"
 )
-# Linha de assunto (2.ª linha) só se não for início de texto corrido.
 RE_BOILERPLATE = re.compile(
     r"^(?:nos termos|em cumprimento|por despacho|por deliberação|por (?:meu )?despacho|faz-se|"
     r"torna-se|para os devidos|para efeitos|ao abrigo|considerando|louvo|de acordo|na sequência|"
@@ -121,18 +114,13 @@ RE_BOILERPLATE = re.compile(
     re.IGNORECASE,
 )
 RE_FIM_CORTADO = re.compile(r"\b(?:da|do|de|na|no|dos|das|pelo|pela|o|a)$")
-# Anúncios de procedimento: o assunto é o objeto do contrato.
 RE_CONTRATO = re.compile(r"Designação do contrato:\s*(.+)", re.IGNORECASE)
-# Expressões apanhadas por RE_ORGANIZACAO que não são organizações.
 RE_NAO_ORGANIZACAO = re.compile(r"^Comissão de Serviço\b", re.IGNORECASE)
 RE_CITACAO = re.compile(
     r"(decreto[\s\-]lei|decreto|lei|portaria|despacho|regulamento|aviso|resolução)\s*"
     r"(?:n\.?\s*[º°]?\s*)?(\d+(?:-[A-Za-z]+)?/\d{4})",
     re.IGNORECASE,
 )
-# Número real do diploma no título. Sufixo alfabético = região e faz parte
-# do número ("Decreto Legislativo Regional 9/2021/A" ≠ Decreto 9/2021);
-# sufixo numérico = série do DR ("Aviso 44/2026/2") e é ignorado.
 RE_NUMERO_TITULO = re.compile(r"(\d+(?:-[A-Za-z]+)?/\d{4}(?:/[A-Za-z]+\b)?)")
 
 
@@ -330,10 +318,6 @@ class Framework(FrameworkBase):
         return carregar_embedder(self.spec.chave)
 
     def config_ingestao(self) -> dict:
-        # As duas variantes partilham índice (o enriquecimento é igual;
-        # só difere o uso do grafo no retrieval, não na indexação).
-        # "enriquecimento": 2 (2026-11-12) — cabeçalho com título, organização
-        # e assunto; muda o texto embebido ⇒ fingerprint novo ⇒ re-ingestão.
         if not self.legado_e5:
             return {"pipeline": f"estrutural-enriquecido-{self.spec.chave}",
                     "bm25": BM25_MODEL, "embedder": self.spec.tag,
@@ -345,8 +329,6 @@ class Framework(FrameworkBase):
         d = {"variante": self.variante, "grafo": self.usa_grafo,
              "retrieval": "hibrido-rrf"}
         if self.usa_grafo:
-            # v2 (2026-11-12): ligação por (tipo, número), chaves ambíguas
-            # descartadas, segmento do diploma citado escolhido pela query.
             d["grafo_versao"] = 2
         return d
 
@@ -357,9 +339,6 @@ class Framework(FrameworkBase):
         docs = carregar_corpus_dre()
         segmentos, rel_seg = segmentar_corpus(docs)
 
-        # Frontmatter + citações por documento (as citações só vão para o
-        # payload, como informação; o grafo usado no retrieval é construído
-        # a partir do corpus em _garantir_grafo).
         fm_por_doc, cit_por_doc = {}, {}
         for d in docs:
             fm_por_doc[d["id"]] = extrair_frontmatter(d)
