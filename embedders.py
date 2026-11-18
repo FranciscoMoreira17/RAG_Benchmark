@@ -46,10 +46,11 @@ def _serafim():
     return SerafimEmbedder()
 
 
-# ── Qwen3-Embedding ─────────────────────────────────────────
-# Cópia exata da classe de frameworks/old/rag_UnitLevelSegmentationQwen.py
-# (mesmos parâmetros ⇒ mesmos vetores dos índices *_qwen já construídos).
-# As condições ULS512 / ULSv2 / documento mantêm a sua própria cópia.
+def _serafim900():
+    return SerafimEmbedder(SERAFIM900_MODEL, batch=SERAFIM900_BATCH)
+
+
+
 QWEN_MAX_SEQ = 2048
 QWEN_BATCH = 4
 
@@ -98,26 +99,30 @@ class Qwen3Embedder:
 
 
 # ── Serafim 335M IR (PORTULAN) ──────────────────────────────
-# BERT-large PT-PT afinado para recuperação; mean pooling; 1024 dim;
-# sem prefixos de query/passage.
-# Janela: o modelo foi afinado com max_seq_length = 128, mas o BERT suporta
-# 512 posições. Alargamos para 512 para ficar comparável ao E5 (512) —
-# o comportamento acima de 128 não está garantido pelos autores (referir
-# no artigo). O valor da janela entra na tag ⇒ entra no fingerprint.
 SERAFIM_MODEL = "PORTULAN/serafim-335m-portuguese-pt-sentence-encoder-ir"
 SERAFIM_DIM = 1024
 SERAFIM_MAX_SEQ = 512
 SERAFIM_TAG = f"serafim-335m-ir-{SERAFIM_MAX_SEQ}"
 SERAFIM_BATCH = 32
 
+# ── Serafim 900M IR (PORTULAN) ──────────────────────────────
+# DeBERTa-v2 (Albertina 900M); mean pooling; 1536 dim; afinado a 128,
+# 512 posições — mesma janela alargada do 335M.
+SERAFIM900_MODEL = "PORTULAN/serafim-900m-portuguese-pt-sentence-encoder-ir"
+SERAFIM900_DIM = 1536
+SERAFIM900_TAG = f"serafim-900m-ir-{SERAFIM_MAX_SEQ}"
+SERAFIM900_BATCH = 16
+
 
 class SerafimEmbedder:
 
-    def __init__(self, model_name: str = SERAFIM_MODEL, max_seq: int = SERAFIM_MAX_SEQ):
+    def __init__(self, model_name: str = SERAFIM_MODEL, max_seq: int = SERAFIM_MAX_SEQ,
+                 batch: int = SERAFIM_BATCH):
         import torch
         from sentence_transformers import SentenceTransformer
 
         self._torch = torch
+        self.batch = batch
         device = "cuda" if torch.cuda.is_available() else "cpu"
         self.model = SentenceTransformer(model_name, device=device)
         self.model.max_seq_length = max_seq          # omissão do modelo: 128
@@ -134,7 +139,7 @@ class SerafimEmbedder:
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
         with self._torch.no_grad():
             vecs = self.model.encode(
-                texts, batch_size=SERAFIM_BATCH, normalize_embeddings=True,
+                texts, batch_size=self.batch, normalize_embeddings=True,
                 show_progress_bar=True, convert_to_numpy=True,
             )
         return vecs.tolist()
@@ -153,6 +158,8 @@ EMBEDDERS: dict[str, EmbedderSpec] = {
     # Fora do "todas" até o utilizador decidir (ingestão longa nos 5 *_multi).
     "serafim": EmbedderSpec("serafim", SERAFIM_TAG, SERAFIM_MODEL, SERAFIM_DIM,
                             _serafim, em_todas=False),
+    "serafim900": EmbedderSpec("serafim900", SERAFIM900_TAG, SERAFIM900_MODEL,
+                               SERAFIM900_DIM, _serafim900, em_todas=False),
 }
 
 
