@@ -57,6 +57,7 @@ import hashlib
 from config import (
     qdrant_client,
     montar_contexto,
+    GEN_CANDIDATOS,
     get_collection_name,
     get_groq_client,
     SYSTEM_PROMPT,
@@ -277,6 +278,7 @@ def _point_id(chunk_id: str) -> int:
 
 class Framework(FrameworkBase):
 
+    usa_gerador = True       # gera via generators.py (--gerador)
     usa_qdrant = True
 
     def __init__(self, variante: str = "enriquecido", embedder: str = "e5"):
@@ -437,11 +439,12 @@ class Framework(FrameworkBase):
             limit=top_k, with_payload=True,
         ).points
 
-    def _expandir_grafo(self, resultados, qv) -> list[dict]:
+    def _expandir_grafo(self, resultados, qv) -> list[tuple[int, dict]]:
         """
         Segue as citações dos documentos recuperados (por ordem do ranking).
         Só liga a diplomas identificados por (tipo, número) sem ambiguidade;
         do diploma citado entra o segmento mais próximo da query (denso).
+        Devolve (índice do resultado que citou, payload).
         """
         if not self.usa_grafo:
             return []
@@ -449,7 +452,7 @@ class Framework(FrameworkBase):
 
         ja = {r.payload.get("doc_id") for r in resultados}
         extra = []
-        for r in resultados:
+        for i, r in enumerate(resultados):
             if len(extra) >= MAX_GRAFO_EXPANSAO:
                 break
             did = r.payload.get("doc_id")
@@ -467,37 +470,40 @@ class Framework(FrameworkBase):
                         limit=1, with_payload=True,
                     ).points
                     if pts:
-                        extra.append(pts[0].payload)
+                        extra.append((i, pts[0].payload))
                         ja.add(alvo_id)
         return extra
 
-    def _montar(self, query, top_k):
+    def _montar(self, query, top_k, intercalar: bool = False):
+        """
+        intercalar=False (recuperar): expansões do grafo no fim, como sempre
+            ⇒ métricas de retrieval inalteradas.
+        intercalar=True (responder): cada expansão logo a seguir ao resultado
+            que a citou, para entrar no orçamento de contexto com GEN_CANDIDATOS.
+        """
         qv = self._embedder().embed_query(query)
         resultados = self._retrieve_hibrido(qv, query, top_k)
-        contextos, metadados = [], []
-        for r in resultados:
-            pl = r.payload
-            contextos.append(pl["texto"])
-            metadados.append({
+        expansoes = self._expandir_grafo(resultados, qv)
+
+        def meta(pl, score, method):
+            return {
                 "doc_id": pl.get("doc_id", "?"),
                 "titulo": pl.get("titulo", ""),
                 "tipo": pl.get("tipo", ""),
                 "numero": pl.get("numero", ""),
-                "score": float(r.score),
-                "method": "estrutural-hibrido",
-            })
-        # expansão por grafo
-        for pl in self._expandir_grafo(resultados, qv):
-            contextos.append(pl["texto"])
-            metadados.append({
-                "doc_id": pl.get("doc_id", "?"),
-                "titulo": pl.get("titulo", ""),
-                "tipo": pl.get("tipo", ""),
-                "numero": pl.get("numero", ""),
-                "score": 0.0,
-                "method": "grafo_expansao",
-            })
-        return contextos, metadados
+                "score": score,
+                "method": method,
+            }
+
+        itens = []      # (payload, metadados)
+        for i, r in enumerate(resultados):
+            itens.append((r.payload, meta(r.payload, float(r.score), "estrutural-hibrido")))
+            if intercalar:
+                itens += [(pl, meta(pl, 0.0, "grafo_expansao")) for o, pl in expansoes if o == i]
+        if not intercalar:
+            itens += [(pl, meta(pl, 0.0, "grafo_expansao")) for _, pl in expansoes]
+
+        return [pl["texto"] for pl, _ in itens], [m for _, m in itens]
 
     def recuperar(self, query: str, top_k: int = 5) -> dict:
         t0 = time.time()
@@ -516,7 +522,7 @@ class Framework(FrameworkBase):
 
     def responder(self, query: str, top_k: int = 5) -> dict:
         t0 = time.time()
-        contextos, metadados = self._montar(query, top_k)
+        contextos, metadados = self._montar(query, GEN_CANDIDATOS, intercalar=True)
         tempo_retrieval = time.time() - t0
 
         blocos = [
@@ -525,18 +531,8 @@ class Framework(FrameworkBase):
         ]
         contexto_fmt, n_usados, n_tokens = montar_contexto(blocos)
 
-        t0 = time.time()
-        resp = self._get_groq().chat.completions.create(
-            model=GEN_MODEL,
-            messages=[
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user",
-                 "content": f"CONTEXTO LEGAL:\n{contexto_fmt}\n\nPERGUNTA: {query}"},
-            ],
-            temperature=GEN_TEMPERATURE, max_tokens=GEN_MAX_TOKENS,
-        )
-        resposta = resp.choices[0].message.content
-        tempo_geracao = time.time() - t0
+        out = self._gerar(f"CONTEXTO LEGAL:\n{contexto_fmt}\n\nPERGUNTA: {query}")
+        resposta, tempo_geracao = out["resposta"], out["tempo_geracao_s"]
 
         return {
             "resposta": resposta,
@@ -547,4 +543,8 @@ class Framework(FrameworkBase):
             "n_blocos_recuperados": len(blocos),
             "n_blocos_usados": n_usados,
             "tokens_contexto": n_tokens,
+            "gerador": out["gerador"],
+            "tokens_saida": out["tokens_saida"],
+            "fim_geracao": out["fim"],
+            "raciocinio": out["raciocinio"],
         }

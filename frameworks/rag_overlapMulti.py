@@ -49,6 +49,7 @@ import hashlib
 from config import (
     qdrant_client,
     montar_contexto,
+    GEN_CANDIDATOS,
     get_collection_name,
     get_groq_client,
     SYSTEM_PROMPT,
@@ -137,6 +138,7 @@ def segmentar_cego(docs: list[dict]) -> tuple[list[dict], dict]:
 
 class Framework(FrameworkBase):
 
+    usa_gerador = True       # gera via generators.py (--gerador)
     usa_qdrant = True
 
     def __init__(self, variante: str = "hibrido", embedder: str = "e5"):
@@ -331,7 +333,7 @@ class Framework(FrameworkBase):
 
     def responder(self, query: str, top_k: int = 5) -> dict:
         t0 = time.time()
-        resultados = self._retrieve(query, top_k)
+        resultados = self._retrieve(query, GEN_CANDIDATOS)
         tempo_retrieval = time.time() - t0
 
         contextos, metadados = [], []
@@ -354,18 +356,8 @@ class Framework(FrameworkBase):
         ]
         contexto_fmt, n_usados, n_tokens = montar_contexto(blocos)
 
-        t0 = time.time()
-        resp = self._get_groq().chat.completions.create(
-            model=GEN_MODEL,
-            messages=[
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user",
-                 "content": f"CONTEXTO LEGAL:\n{contexto_fmt}\n\nPERGUNTA: {query}"},
-            ],
-            temperature=GEN_TEMPERATURE, max_tokens=GEN_MAX_TOKENS,
-        )
-        resposta = resp.choices[0].message.content
-        tempo_geracao = time.time() - t0
+        out = self._gerar(f"CONTEXTO LEGAL:\n{contexto_fmt}\n\nPERGUNTA: {query}")
+        resposta, tempo_geracao = out["resposta"], out["tempo_geracao_s"]
 
         return {
             "resposta": resposta,
@@ -376,4 +368,8 @@ class Framework(FrameworkBase):
             "n_blocos_recuperados": len(blocos),
             "n_blocos_usados": n_usados,
             "tokens_contexto": n_tokens,
+            "gerador": out["gerador"],
+            "tokens_saida": out["tokens_saida"],
+            "fim_geracao": out["fim"],
+            "raciocinio": out["raciocinio"],
         }

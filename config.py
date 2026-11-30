@@ -33,15 +33,18 @@ GEN_MODEL = os.getenv("GEN_MODEL", "qwen/qwen3.8-27b")
 GEN_PROVIDER = os.getenv("GEN_PROVIDER", "groq")
 GEN_TEMPERATURE = 0
 GEN_MAX_TOKENS = 1000
+GEN_NUM_CTX = 8192               # janela pedida ao Ollama (contexto 4096 + prompt + resposta)
 
 EXTRACT_MODEL = os.getenv("EXTRACT_MODEL", "openai/gpt-oss-20b")
 
-JUDGE_MODEL = os.getenv("JUDGE_MODEL", "gemini/gemini-2.5-flash")
+# Mesmo valor que avaliacao.py usa (JUDGE_MODEL_GROQ); só para o snapshot dos resultados.
+JUDGE_MODEL = os.getenv("JUDGE_MODEL_GROQ", "openai/gpt-oss-120b")
 
 GROQ_BASE_URL = "https://api.groq.com/openai/v1"
 
-CONTEXT_BUDGET_TOKENS = 4096     # fixo: equalização entre frameworks
-GEN_CANDIDATOS = 20
+CONTEXT_BUDGET_TOKENS = 4096     # teto fixo de contexto na geração
+GEN_CANDIDATOS = 20              # candidatos no responder() de TODAS as frameworks: a equalização
+                                 # vem de candidatos iguais + mesmo teto (recuperar() usa --top-k)
 
 # Rate limiting
 SLEEP_ENTRE_QUERIES = float(os.getenv("SLEEP_ENTRE_QUERIES", "15"))
@@ -306,6 +309,7 @@ def snapshot_config(extra: dict | None = None) -> dict:
         "parser": PARSER_NAME,
         "tokenizer_orcamento": TOKENIZER_NAME,
         "context_budget_tokens": CONTEXT_BUDGET_TOKENS,
+        "gen_candidatos": GEN_CANDIDATOS,
         "vector_db": "qdrant",
     }
     if extra:

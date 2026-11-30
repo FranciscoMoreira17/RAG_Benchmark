@@ -8,7 +8,7 @@ import urllib.request
 import urllib.error
 
 IP = "172.20.10.15"
-PORTA = 11343
+PORTA = 11434
 MODELO = "qwen3.8:27b"
 TIMEOUT = 300          # o primeiro pedido carrega o modelo para a GPU e pode demorar
 
@@ -62,3 +62,11 @@ for m in get("/api/ps").get("models", []):
         total, vram = m.get("size", 0), m.get("size_vram", 0)
         print(f"Memória do modelo: {total / 1e9:.1f} GB | na GPU: {vram / 1e9:.1f} GB "
               f"({100 * vram / total:.0f}%)" if total else "")
+
+# Resposta:
+#Versão do Ollama: 0.40.11
+#Modelos disponíveis: ['gemma4:31b-it-qat', 'deepseek-r1:32b', 'gemma4:26b', 'qwen3.8:27b', 'qwen3-coder:30b']
+#A pedir resposta ao qwen3.8:27b (o primeiro pedido carrega o modelo)...
+#Resposta: A capital de Portugal é Lisboa.
+#Tempo total: 6.5 s | tokens gerados: 60 | velocidade: 78.2 tokens/s
+#Memória do modelo: 19.7 GB | na GPU: 19.7 GB (100%)

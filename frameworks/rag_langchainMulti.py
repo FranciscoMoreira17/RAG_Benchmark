@@ -5,7 +5,8 @@ Junta rag_langchain.py (E5) e rag_langchainQwen.py (Qwen3) num só ficheiro.
 O pipeline é o nativo do LangChain e é igual para todos os embedders:
   - RecursiveCharacterTextSplitter (1000 chars, overlap 200)
   - QdrantVectorStore (retrieval denso)
-  - ChatGroq + LCEL chain (prompt | llm | parser)
+  - LCEL chain (prompt | gerador), com o gerador de generators.py (--gerador),
+    igual às restantes frameworks (temperatura 0, max_tokens comuns)
 
 Uso:
     python runner.py --framework langchain_multi --embedder e5
@@ -27,7 +28,6 @@ from config import (
     qdrant_client,
     get_collection_name,
     SYSTEM_PROMPT,
-    GEN_MODEL,
     QDRANT_URL,
     montar_contexto_detalhe,
     GEN_CANDIDATOS,
@@ -38,9 +38,8 @@ from embedders import get_embedder_spec, carregar_embedder
 
 from langchain_core.documents import Document
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_core.output_parsers import StrOutputParser
+from langchain_core.runnables import RunnableLambda
 from langchain_core.embeddings import Embeddings
-from langchain_groq import ChatGroq
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_qdrant import QdrantVectorStore
 
@@ -63,6 +62,8 @@ class LangChainEmbeddings(Embeddings):
 
 class Framework(FrameworkBase):
 
+    usa_gerador = True       # gera via generators.py (--gerador)
+
     def __init__(self, embedder: str = "e5"):
         self.spec = get_embedder_spec(embedder)
         self.legado_e5 = (self.spec.chave == "e5")
@@ -82,9 +83,10 @@ class Framework(FrameworkBase):
             self._method = f"langchain-{chave}-denso"
 
         self.embeddings = LangChainEmbeddings(self.spec.chave)
-        # Igual aos ficheiros originais: o ChatGroq usa a temperatura por
-        # omissão do langchain_groq (não passa GEN_TEMPERATURE).
-        self.llm = ChatGroq(model=GEN_MODEL, api_key=os.environ.get("GROQ_API_KEY"))
+        # O LLM é o gerador comum (generators.py): mesma temperatura (0) e
+        # max_tokens das restantes frameworks. Antes: ChatGroq com a
+        # temperatura por omissão do langchain_groq.
+        self.llm = RunnableLambda(self._llm_gerador)
 
         self.splitter = RecursiveCharacterTextSplitter(
             chunk_size=CHUNK_SIZE,
@@ -95,8 +97,16 @@ class Framework(FrameworkBase):
             ("system", SYSTEM_PROMPT),
             ("human", "CONTEXTO LEGAL:\n{contexto}\n\nPERGUNTA: {pergunta}"),
         ])
-        self.chain = self.prompt | self.llm | StrOutputParser()
+        # A chain devolve o dict de generators.gerar (resposta + tokens/think).
+        self.chain = self.prompt | self.llm
         self._vectorstore = None
+
+    def _llm_gerador(self, prompt_value) -> dict:
+        from generators import gerar, get_gerador_spec
+        msgs = prompt_value.to_messages()
+        system = "\n".join(m.content for m in msgs if m.type == "system")
+        user = "\n".join(m.content for m in msgs if m.type == "human")
+        return gerar(self.gerador or get_gerador_spec(), system, user)
 
     # ─────────────────────────────────────────────────────────
     # Identificação (fingerprint e snapshot dos resultados)
@@ -213,20 +223,22 @@ class Framework(FrameworkBase):
         ]
         contexto_formatado, n_usados, n_tokens, blocos_usados = montar_contexto_detalhe(blocos)
 
-        t0 = time.time()
-        resposta = self.chain.invoke({
+        out = self.chain.invoke({
             "contexto": contexto_formatado,
             "pergunta": query,
         })
-        tempo_geracao = time.time() - t0
 
         return {
-            "resposta": resposta,
+            "resposta": out["resposta"],
             "contextos": blocos_usados,
             "metadados": metadados[:n_usados],
             "tempo_retrieval_s": tempo_retrieval,
-            "tempo_geracao_s": tempo_geracao,
+            "tempo_geracao_s": out["tempo_geracao_s"],
             "n_blocos_recuperados": len(blocos),
             "n_blocos_usados": n_usados,
             "tokens_contexto": n_tokens,
+            "gerador": out["gerador"],
+            "tokens_saida": out["tokens_saida"],
+            "fim_geracao": out["fim"],
+            "raciocinio": out["raciocinio"],
         }
