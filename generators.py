@@ -83,7 +83,6 @@ def _ollama(chave: str, modelo: str, think: bool | None = False) -> GeradorSpec:
 GERADOR_OMISSAO = "groq-qwen"
 
 GERADORES: dict[str, GeradorSpec] = {
-    # Comportamento anterior (Groq, GEN_MODEL do .env). Sem sufixo no nome_run.
     "groq-qwen": _groq("groq-qwen", GEN_MODEL),
     # Estudo 4 — Ollama remoto (OLLAMA_GEN_URL)
     "gemma4-26b":  _ollama("gemma4-26b", "gemma4:26b"),

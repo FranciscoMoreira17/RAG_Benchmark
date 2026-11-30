@@ -76,8 +76,14 @@ PARES_POR_ESTUDO = {
         ("UnitLevelSegmentationQwen-hibrido", "overlap-qwen-hibrido"),
         ("UnitLevelSegmentationQwen-esparso", "overlap-qwen-esparso"),
         ("UnitLevelSegmentationQwen-denso", "overlap-qwen-denso"),
-        # Embedder
+        # Embedder (Qwen / Serafim 335M / E5), na ULS; esparso fica de fora
+        # porque o BM25 não depende do embedder
         ("UnitLevelSegmentationQwen-hibrido", "UnitLevelSegmentation-hibrido"),
+        ("UnitLevelSegmentationQwen-hibrido", "UnitLevelSegmentation-serafim-hibrido"),
+        ("UnitLevelSegmentation-serafim-hibrido", "UnitLevelSegmentation-hibrido"),
+        ("UnitLevelSegmentationQwen-denso", "UnitLevelSegmentation-denso"),
+        ("UnitLevelSegmentationQwen-denso", "UnitLevelSegmentation-serafim-denso"),
+        ("UnitLevelSegmentation-serafim-denso", "UnitLevelSegmentation-denso"),
         # Baseline
         ("UnitLevelSegmentationQwen-hibrido", "langchain-qwen"),
         ("UnitLevelSegmentationQwen-esparso", "langchain-qwen"),
@@ -85,6 +91,9 @@ PARES_POR_ESTUDO = {
     "Estudo2": [
         ("UnitLevelSegmentationQwen512-denso", "UnitLevelSegmentation-denso"),      # capacidade (janela igual)
         ("UnitLevelSegmentationQwen-denso", "UnitLevelSegmentationQwen512-denso"),  # janela
+        # Controlo Serafim 335M (janela 512, resultados reaproveitados do Estudo1)
+        ("UnitLevelSegmentationQwen512-denso", "UnitLevelSegmentation-serafim-denso"),  # capacidade a 512
+        ("UnitLevelSegmentation-serafim-denso", "UnitLevelSegmentation-denso"),         # Serafim vs E5 a 512
     ],
     "Estudo3": [
         # Denso: a previsão principal (documento inteiro trunca os articulados)
