@@ -1,0 +1,11 @@
+{
+  "fingerprint": "71d94a0935654850",
+  "config": {
+    "pipeline": "llamaindex-sentence-serafim",
+    "chunk_size": 1024,
+    "overlap": 200,
+    "embedder": "serafim-335m-ir-512",
+    "dim": 1024
+  },
+  "quando": "2026-11-20T17:18:39.509068+00:00"
+}

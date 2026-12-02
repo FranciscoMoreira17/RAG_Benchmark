@@ -1,9 +1,10 @@
 {
-  "fingerprint": "79705372b35fd636",
+  "fingerprint": "d512696c15199ea0",
   "config": {
     "pipeline": "estrutural-enriquecido-qwen",
     "bm25": "Qdrant/bm25",
-    "embedder": "qwen3-0.6b"
+    "embedder": "qwen3-0.6b",
+    "enriquecimento": 2
   },
-  "quando": "2026-10-12T14:50:38.123314+00:00"
+  "quando": "2026-11-12T19:03:26.145248+00:00"
 }

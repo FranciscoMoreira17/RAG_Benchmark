@@ -1,0 +1,10 @@
+{
+  "fingerprint": "06cedfbf5dd7b6bd",
+  "config": {
+    "pipeline": "dre-hibrido-serafim",
+    "embedder": "serafim-335m-ir-512",
+    "dim": 1024,
+    "bm25": "Qdrant/bm25"
+  },
+  "quando": "2026-11-20T16:26:06.126149+00:00"
+}

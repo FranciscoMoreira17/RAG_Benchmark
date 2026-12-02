@@ -1,0 +1,11 @@
+{
+  "fingerprint": "f762a56f14a8ba45",
+  "config": {
+    "pipeline": "langchain-recursive-serafim",
+    "chunk_size": 1000,
+    "overlap": 200,
+    "embedder": "serafim-335m-ir-512",
+    "dim": 1024
+  },
+  "quando": "2026-11-17T17:49:49.119531+00:00"
+}

@@ -1,0 +1,11 @@
+{
+  "fingerprint": "d9418deb4bc600c5",
+  "config": {
+    "pipeline": "dre-overlap-serafim",
+    "embedder": "serafim-335m-ir-512",
+    "bm25": "Qdrant/bm25",
+    "janela_chars": 1200,
+    "overlap_chars": 180
+  },
+  "quando": "2026-11-20T15:39:40.104951+00:00"
+}

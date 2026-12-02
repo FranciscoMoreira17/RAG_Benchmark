@@ -25,9 +25,9 @@ TESTES (tabela 9), só para os pares definidos a priori em PARES_POR_ESTUDO:
   MRR/nDCG pela média entre repetições.
 
 Uso:
-    python avaliacao.py --pasta resultados/Top100/Estudo1 --so-retrieval
-    python avaliacao.py --ficheiro resultados/Top100/Estudo1/X.json
-    python avaliacao.py --comparar --pasta resultados/Top100/Estudo1
+    python avaliacao.py --pasta results/Top100/Estudo1 --so-retrieval
+    python avaliacao.py --ficheiro results/Top100/Estudo1/X.json
+    python avaliacao.py --comparar --pasta results/Top100/Estudo1
     python avaliacao.py --ficheiro X.json --langsmith
 """
 
